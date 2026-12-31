@@ -110,11 +110,103 @@ function resolveAccusation(id) {
     });
     return;
   }
-  if (state.clues.length >= 3) {
+  const compte = state.clues.length >= 3;
+  if (compte) {
     state.accusations = (state.accusations || 0) + 1;
     save();
   }
+  if (compte && (aides.interro || 0) > 0) {
+    // ❓ Seconde chance : on peut effacer l'erreur pour garder le bonus « du premier coup »
+    ui.showDialogue(res.lines, () => proposerSecondeChance());
+    return;
+  }
   runDialogue(res);
+}
+
+/* ---------- Aides du pack Enquêteur (Mes Jeux) : 💡 indice, ❓ seconde chance ---------- */
+
+let aides = {};
+
+async function chargerAides() {
+  try { aides = (window.MesJeux && window.MesJeux.bonus) ? (await window.MesJeux.bonus('quest')) || {} : {}; } catch (e) { aides = {}; }
+  majBoutonIndice();
+}
+
+function majBoutonIndice() {
+  const b = document.getElementById('btn-indice');
+  if (!b) { return; }
+  const n = aides.indice || 0;
+  b.hidden = n < 1;
+  document.getElementById('indice-n').textContent = n;
+}
+
+function proposerSecondeChance() {
+  ui.showChoices('❓ Seconde chance (×' + aides.interro + ')', [
+    {
+      label: 'Oui : cette erreur ne compte pas',
+      cb: async () => {
+        let reste = -1;
+        try { reste = await window.MesJeux.utiliser('quest', 'interro'); } catch (e) { reste = -1; }
+        if (reste < 0) { aides.interro = 0; return; }
+        aides.interro = reste;
+        state.accusations = Math.max(0, (state.accusations || 0) - 1);
+        save();
+        ui.toast('❓ Erreur effacée !');
+      },
+    },
+    { label: 'Non, je garde mes chances', cb: () => {} },
+  ]);
+}
+
+function prochaineCible() {
+  const c = hasClue;
+  if (state.solved) { return null; }
+  if (!flag('mission')) { return { map: 'ville', id: 'pixel', nom: 'L’agent Pixel', lieu: 'devant l’usine RoboCorp, au centre de la ville' }; }
+  for (const id of ['sable', 'ticket', 'roulettes']) {
+    if (!c(id)) { return { map: 'usine', id, nom: 'Un indice par terre', lieu: 'dans l’usine, autour du socle vide de NOVA-7' }; }
+  }
+  if (!c('ray')) { return { map: 'usine', id: 'ray', nom: 'Ray, le gardien de nuit', lieu: 'dans l’usine RoboCorp' }; }
+  if (!c('marcus')) { return { map: 'ville', id: 'marcus', nom: 'Marcus', lieu: 'dans le quartier des Sables, au sud' }; }
+  if (!c('grillon')) { return { map: 'ville', id: 'grillon', nom: 'Grillon, le robot aux marrons chauds', lieu: 'au parc d’attractions, à l’ouest' }; }
+  if (!c('bache')) { return { map: 'ville', id: 'nadia', nom: 'Nadia', lieu: 'au Grand Centre, à l’est' }; }
+  if (!flag('aveux') && !c('robot')) { return { map: 'ville', id: 'victor', nom: 'Victor, le forain', lieu: 'devant la maison hantée, au parc d’attractions' }; }
+  if (!c('robot')) { return { map: 'hante', id: 'bacheRobot', nom: 'La bâche grise', lieu: 'dans la maison hantée' }; }
+  return { map: 'ville', id: 'pixel', nom: 'L’agent Pixel', lieu: 'devant l’usine RoboCorp, au centre de la ville' };
+}
+
+function directionVers(dx, dy) {
+  const noms = ['est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest', 'nord', 'nord-est'];
+  const ang = Math.atan2(dy, dx);                       // y vers le bas = sud
+  return noms[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
+}
+
+function conseil() {
+  const t = prochaineCible();
+  if (!t) { return 'L’affaire est classée ! Promenez-vous, Quest regorge de recoins à explorer.'; }
+  let txt = t.nom + ' — ' + t.lieu + '.';
+  if (state.map === t.map) {
+    const mp = currentMap();
+    const o = (mp.npcs || []).find((n) => n.id === t.id) || (mp.interactables || []).find((i) => i.id === t.id);
+    if (o) {
+      const d = Math.round(Math.hypot(o.x - state.x, o.y - state.y));
+      txt += d <= 2 ? ' C’est tout près : vous y êtes presque !' : ' À environ ' + d + ' pas vers le ' + directionVers(o.x - state.x, o.y - state.y) + '.';
+    }
+  } else if (state.map !== 'ville' && t.map === 'ville') {
+    txt += ' Sortez d’abord du bâtiment.';
+  } else if (state.map === 'ville' && t.map !== 'ville') {
+    txt += ' Entrez dans le bâtiment.';
+  }
+  return txt;
+}
+
+async function utiliserIndice() {
+  if (ui.isBusy() || !(aides.indice > 0)) { return; }
+  let reste = -1;
+  try { reste = await window.MesJeux.utiliser('quest', 'indice'); } catch (e) { reste = -1; }
+  if (reste < 0) { aides.indice = 0; majBoutonIndice(); return; }
+  aides.indice = reste;
+  majBoutonIndice();
+  ui.showDialogue([{ who: '💡 Indice', text: conseil() }], () => {});
 }
 
 /* ---------- Mise à jour ---------- */
@@ -847,6 +939,8 @@ function frame(ts) {
 /* ---------- Démarrage ---------- */
 
 ui.initUi();
+document.getElementById('btn-indice').addEventListener('click', utiliserIndice);
+chargerAides();
 initInput(onAction);
 
 const btnMusic = document.getElementById('btn-music');

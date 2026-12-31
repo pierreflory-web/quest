@@ -292,3 +292,15 @@ html, body {
   text-align: center;
   box-shadow: 0 0 20px rgba(72,220,255,.3);
 }
+
+/* Aides du pack Enquêteur (Mes Jeux) */
+#btn-indice {
+  background: rgba(11, 16, 32, .85);
+  color: #ffe08a;
+  border: 2px solid #ffe08a;
+  border-radius: 12px;
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: bold;
+}
+#btn-indice[hidden] { display: none; }

@@ -1,4 +1,4 @@
-const CACHE = 'quest-v5';
+const CACHE = 'quest-v6';
 const ASSETS = [
   '.',
   'index.html',
